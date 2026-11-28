@@ -82,7 +82,7 @@ local WASDMoveEnabled = false; local moveOffset = Vector3.zero
 local SyncMode = true; local HoldMode = false; local frozenCF = nil
 local AntiFlingOnGrab = true; local MaxGrabSpeed = 35; local GrabDamp = 0.15
 local StabOnGrab = true; local ResetOnGrab = false 
-local GrabDelay = 3.0; local ResetGrabTime = 2.0
+local GrabDelay = 3.6; local ResetGrabTime = 2.0
 local grabActive = false; local grabDampUntil = 0
 local strafeGrabCF = nil; local freeYaw = 0; local spinAcc = 0
 local AlwaysClosest = false; local PoseIdx = 1; local POSES = { {p=-90,r=0}, {p=90,r=0}, {p=0,r=0}, {p=-90,r=90} }

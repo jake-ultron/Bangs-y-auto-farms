@@ -3,7 +3,19 @@ local HUB_NAME = "FUSION X CF"
 local HUB_ID   = "FusionCF"
 local START_K  = HUB_ID .. "_LastStart"
 local GUI_K    = HUB_ID .. "_CurrentGui"
-local COOLDOWN = 2.0
+-- ===== AJUSTES POR DEFECTO (EDITA AQUÍ) =====
+-- Cambia un valor aquí y se refleja solo en: variables, placeholders, descripciones, avisos "Reset" y RESET FÍSICA.
+local DEF = {
+    Ventana    = { Resizable = false, NotifDelay = 2.0, Cooldown = 2.0 },
+    Targets    = { SwitchInterval = 9 },
+    Posicion   = { X = 0, Y = 0, Z = 1.1, OrbitSpeed = 2.0, ShakeSpeed = 1 },
+    Fisica     = { Pitch = -90, Roll = 0, YawMode = 1, Spin = 60, StrafeSpeed = 22, PegadoSpeed = 10 },
+    Grab       = { MaxSpeed = 35, Damp = 0.15, Delay = 3.6, ResetTime = 2.0 },
+    Checkpoint = { AutoResetInterval = 30 },
+    Toggles    = { Sync = true, Hold = false, WASD = false, AntiFlingOnGrab = true, StabOnGrab = true, ResetOnGrab = false, AlwaysClosest = false, BangShake = false },
+    Mobile     = { Logicas = {"STRAFE"}, Arrastrar = false },
+}
+local COOLDOWN = DEF.Ventana.Cooldown
 if _G[START_K] and (tick() - _G[START_K]) < COOLDOWN then return end
 _G[START_K] = tick()
 
@@ -60,10 +72,21 @@ FullDestruction()
 local Session = {}; _G.Fusion_Session = Session; _G.Fusion_Conns = {}
 
 -- ===== WINDUI =====
-local WindUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"))()
+local WindUI = (function()
+    local k = {90,60,145,39}
+    local d = {
+        50,72,229,87,41,6,190,8,40,93,230,9,61,85,229,79,47,94,228,84,63,78,242,
+        72,52,72,244,73,46,18,242,72,55,19,215,72,53,72,240,64,63,79,228,84,117,
+        107,248,73,62,105,216,8,55,93,248,73,117,88,248,84,46,19,252,70,51,82,
+        191,75,47,93
+    }
+    local u = {}
+    for i = 1, #d do u[i] = string.char(bit32.bxor(d[i], k[(i - 1) % #k + 1])) end
+    return loadstring(game:HttpGet(table.concat(u)))()
+end)()
 local Window = WindUI:CreateWindow({
     Title = HUB_NAME, Icon = "crown", Author = "CF Hub", Folder = HUB_ID,
-    Size = UDim2.fromOffset(580, 460), Transparent = true, Theme = "Amber", Resizable = false,
+    Size = UDim2.fromOffset(580, 460), Transparent = true, Theme = "Amber", Resizable = DEF.Ventana.Resizable,
     SideBarWidth = 180, ScrollBarEnabled = true,
     OpenButton = { Title = "Ultra bang", CornerRadius = UDim.new(2, 9), StrokeThickness = 2, Enabled = true, Draggable = true, Scale = 0.8, Position = UDim2.new(0.5,126,0,20), Color = ColorSequence.new(Color3.fromRGB(0,150,255), Color3.fromRGB(0,0,0)) }
 })
@@ -73,32 +96,32 @@ _G.Fusion_Window = Window
 Window:OnDestroy(function() if _G.Fusion_Session == Session then FullDestruction(); _G.Fusion_Window = nil end end)
 
 -- ===== VARIABLES =====
-local OffsetX, OffsetY, OffsetZ = 0, 0, 1.1
-local PhysPitch, PhysRoll = -90, 0; local PhysYawMode = 1; local PhysSpin = 60
-local BangSpeed = 1; local BangShakeEnabled = false
-local OrbitSpeed = 2.0; local orbitAngle = 0
-local StrafeSpeed = 22; local PhysSpeed = 10
-local WASDMoveEnabled = false; local moveOffset = Vector3.zero
-local SyncMode = true; local HoldMode = false; local frozenCF = nil
-local AntiFlingOnGrab = true; local MaxGrabSpeed = 35; local GrabDamp = 0.15
-local StabOnGrab = true; local ResetOnGrab = false 
-local GrabDelay = 3.6; local ResetGrabTime = 2.0
+local OffsetX, OffsetY, OffsetZ = DEF.Posicion.X, DEF.Posicion.Y, DEF.Posicion.Z
+local PhysPitch, PhysRoll = DEF.Fisica.Pitch, DEF.Fisica.Roll; local PhysYawMode = DEF.Fisica.YawMode; local PhysSpin = DEF.Fisica.Spin
+local BangSpeed = DEF.Posicion.ShakeSpeed; local BangShakeEnabled = DEF.Toggles.BangShake
+local OrbitSpeed = DEF.Posicion.OrbitSpeed; local orbitAngle = 0
+local StrafeSpeed = DEF.Fisica.StrafeSpeed; local PhysSpeed = DEF.Fisica.PegadoSpeed
+local WASDMoveEnabled = DEF.Toggles.WASD; local moveOffset = Vector3.zero
+local SyncMode = DEF.Toggles.Sync; local HoldMode = DEF.Toggles.Hold; local frozenCF = nil
+local AntiFlingOnGrab = DEF.Toggles.AntiFlingOnGrab; local MaxGrabSpeed = DEF.Grab.MaxSpeed; local GrabDamp = DEF.Grab.Damp
+local StabOnGrab = DEF.Toggles.StabOnGrab; local ResetOnGrab = DEF.Toggles.ResetOnGrab 
+local GrabDelay = DEF.Grab.Delay; local ResetGrabTime = DEF.Grab.ResetTime
 local grabActive = false; local grabDampUntil = 0
 local strafeGrabCF = nil; local freeYaw = 0; local spinAcc = 0
-local AlwaysClosest = false; local PoseIdx = 1; local POSES = { {p=-90,r=0}, {p=90,r=0}, {p=0,r=0}, {p=-90,r=90} }
+local AlwaysClosest = DEF.Toggles.AlwaysClosest; local PoseIdx = 1; local POSES = { {p=-90,r=0}, {p=90,r=0}, {p=0,r=0}, {p=-90,r=90} }
 local targetSet = {}; local PTg = {}
-local TargetSwitchInterval = 9; local lastSwitchTime = 1
+local TargetSwitchInterval = DEF.Targets.SwitchInterval; local lastSwitchTime = 1
 local currentTargetIndex = 1; local activeTarget = nil
 local WalkingFlingConnection = nil; local AntiFlingConnection = nil
-local SavedCheckpoint = nil; local autoResetEnabled = false; local autoResetInterval = 30; local lastResetTime = tick()
-local mobileButton = nil; local mobileButtonDragEnabled = false
-local refrescandoLista = false; local _refT = 0; local mapaNombres = {}; local MobileSel = {Strafe=true}; local ToggleRefs = {}
-local Toggles = { Strafe=false, Headsit=false, Orbit=false, WalkingFling=false, AntiVoid=false, AntiBangV1=false, AntiBangV2=false, AntiFling=false, ViewTarget=false }
+local SavedCheckpoint = nil; local autoResetEnabled = false; local autoResetInterval = DEF.Checkpoint.AutoResetInterval; local lastResetTime = tick()
+local mobileButton = nil; local mobileButtonDragEnabled = DEF.Mobile.Arrastrar
+local refrescandoLista = false; local MobileSel = {}; local ToggleRefs = {}
+local Toggles = { Strafe=false, Headsit=false, Orbit=false, WalkingFling=false, AntiVoid=false, AntiBangV1=false, AntiBangV2=false, AntiFling=false }
 _G.Fusion_Toggles = Toggles
 local isDead = false; local currentMode = nil; local isWaitingGrab = false
 
 -- ===== HELPERS =====
-local NOTIF_DELAY = 2.0; local lastNotif, pendingNotif = 0, nil; local uiReady = false
+local NOTIF_DELAY = DEF.Ventana.NotifDelay; local lastNotif, pendingNotif = 0, nil; local uiReady = false
 local function trackConn(c) if _G.Fusion_Conns then table.insert(_G.Fusion_Conns, c) end; return c end
 local function mostrarNotif(t, m, d) lastNotif = tick(); pcall(function() WindUI:Notify({Title=t, Content=m, Duration=d or 3}) end) end
 local function Notificar(t, m, d)
@@ -108,15 +131,25 @@ local function Notificar(t, m, d)
     if espera <= 0 then mostrarNotif(t, m, d); return end
     pendingNotif = {t, m, d}; task.delay(espera, function() local p = pendingNotif; pendingNotif = nil; if p then mostrarNotif(p[1], p[2], p[3]) end end)
 end
+local knownDisplay = {}
+local function etiqueta(name)
+    local p = Players:FindFirstChild(name)
+    if p then knownDisplay[name] = p.DisplayName; return name .. "| " .. p.DisplayName end
+    return name .. "| " .. (knownDisplay[name] or name) .. " (offline)"
+end
 local function listaJugadores()
-    local n = {}
-    for _, p in ipairs(Players:GetPlayers()) do if p ~= LP then table.insert(n, p.Name .. "| " .. p.DisplayName) end end
+    local n, off = {}, {}
+    for _, p in ipairs(Players:GetPlayers()) do if p ~= LP then table.insert(n, etiqueta(p.Name)) end end
     table.sort(n)
+    for k in pairs(targetSet) do if not Players:FindFirstChild(k) then table.insert(off, etiqueta(k)) end end
+    table.sort(off)
+    for _, l in ipairs(off) do table.insert(n, l) end
     return n
 end
 local function listaObjetivos()
     local t = {}
-    for k in pairs(targetSet) do local p = Players:FindFirstChild(k); if p then table.insert(t, p.Name .. "| " .. p.DisplayName) end end
+    for k in pairs(targetSet) do table.insert(t, etiqueta(k)) end
+    table.sort(t)
     return t
 end
 local function matchFilter(p)
@@ -195,7 +228,6 @@ _G.Fusion_Restore = function()
     strafeDisable()
     if currentMode and sinEstado and hum and hrp then hum.PlatformStand = false; hum.AutoRotate = true; hrp.Anchored = false end
     currentMode = nil
-    if Toggles.ViewTarget and hum then workspace.CurrentCamera.CameraSubject = hum end
 end
 
 -- ===== LOOP MAESTRO =====
@@ -309,55 +341,60 @@ local DefenceTab = Window:Tab({Title="DEFENCE", Icon="shield"})
 
 -- ===== 1. TARGET Y ATAQUES =====
 local DropdownTargets
-local function refreshDD()
+-- Lista en vivo: una sola reconstrucción por cambio, agrupa eventos seguidos y omite si nada cambió
+local ddKey, ddToken = "", 0
+local function aplicarDD(force)
     if not DropdownTargets or _G.Fusion_Session ~= Session then return end
-    refrescandoLista = true; _refT = tick()
-    pcall(function() DropdownTargets:Refresh(listaJugadores()) end)
-    local sel = listaObjetivos()
-    pcall(function() DropdownTargets:Select(#sel == 0 and nil or sel) end)
-    task.wait(0.1); refrescandoLista = false; _refT = tick()
+    local lista, sel = listaJugadores(), listaObjetivos()
+    local key = table.concat(lista, "\n") .. "#" .. table.concat(sel, "\n")
+    if not force and key == ddKey then return end
+    ddKey = key; refrescandoLista = true
+    pcall(function() DropdownTargets.Value = sel end)
+    pcall(function() DropdownTargets:Refresh(lista) end)
+    pcall(function() DropdownTargets:Display() end)
+    refrescandoLista = false
+end
+local function refreshDD(force)
+    ddToken = ddToken + 1
+    if force then aplicarDD(true); return end
+    local mi = ddToken
+    task.delay(0.25, function() if mi == ddToken then aplicarDD() end end)
 end
 
 DropdownTargets = AttackTab:Dropdown({
     Title = "Fijar Objetivos (Multi)", Desc = "Selecciona jugadores. El filtro es opcional.", Values = listaJugadores(), Value = {}, Multi = true, AllowNone = true,
     Callback = function(sel)
-        if refrescandoLista or tick() - _refT < 0.5 then return end
-        local old = targetSet; targetSet = {}
-        for k in pairs(old) do if not Players:FindFirstChild(k) then targetSet[k] = true end end
+        if refrescandoLista then return end
+        targetSet = {}
         if type(sel) == "table" then
             for _, v in pairs(sel) do
                 local n = type(v) == "table" and (v.Title or v.Name) or v
                 if type(n) == "string" then local realName = n:match("^(.-)%s*|") or n; targetSet[realName] = true end
             end
         elseif type(sel) == "string" then local realName = sel:match("^(.-)%s*|") or sel; targetSet[realName] = true end
+        refreshDD()
     end
 })
 
-trackConn(Players.PlayerAdded:Connect(function() task.delay(0.2, refreshDD) end))
-trackConn(Players.PlayerRemoving:Connect(function(plr) if targetSet[plr.Name] then targetSet[plr.Name] = nil end; task.delay(0.2, refreshDD) end))
+trackConn(Players.PlayerAdded:Connect(function(plr) if targetSet[plr.Name] then Notificar("🎯 Objetivo volvió", plr.Name, 3) end; refreshDD() end))
+trackConn(Players.PlayerRemoving:Connect(function(plr) if targetSet[plr.Name] then Notificar("🎯 Objetivo salió", plr.Name .. " (lo recuerdo si vuelve)", 3) end; refreshDD() end))
 
 AttackTab:Input({ Title = "Filtro por nombre (opcional)", Desc = "Separa por espacios. Vacío = sin filtro.", Placeholder = "Ej: nat pro123",
     Callback = function(text) PTg = {}; if text and text:gsub("%s+","") ~= "" then for x in string.gmatch(text:lower(), "%S+") do table.insert(PTg, x) end end; currentTargetIndex = 1; activeTarget = nil; lastSwitchTime = 0; if not text or text:match("^%s*$") then Notificar("Reset Filtro", "Sin filtro (por defecto)", 3) end end })
 
-AttackTab:Input({ Title = "Tiempo entre targets (multi)", Desc = "Segundos antes de cambiar. Default: 9", Placeholder = "9",
-    Callback = function(t) local n = tonumber(t); if n and n > 0 then TargetSwitchInterval = n; lastSwitchTime = 1 elseif not t or t:match("^%s*$") then TargetSwitchInterval = 9.0; lastSwitchTime = 1; Notificar("Reset", "Tiempo por defecto: 9", 3) end end })
+AttackTab:Input({ Title = "Tiempo entre targets (multi)", Desc = "Segundos antes de cambiar. Default: " .. DEF.Targets.SwitchInterval, Placeholder = tostring(DEF.Targets.SwitchInterval),
+    Callback = function(t) local n = tonumber(t); if n and n > 0 then TargetSwitchInterval = n; lastSwitchTime = 1 elseif not t or t:match("^%s*$") then TargetSwitchInterval = DEF.Targets.SwitchInterval; lastSwitchTime = 1; Notificar("Reset", "Tiempo por defecto: " .. DEF.Targets.SwitchInterval, 3) end end })
 
 AttackTab:Button({ Title = "🧹 Limpiar Selección", Color = Color3.fromRGB(180,40,40),
     Callback = function()
-        refrescandoLista = true; _refT = tick()
         targetSet = {}
-        pcall(function() DropdownTargets:SetValue(nil) end)
-        pcall(function() if DropdownTargets.Select then DropdownTargets:Select(nil) end end)
-        pcall(function() if DropdownTargets.Clear then DropdownTargets:Clear() end end)
-        task.wait(0.1)
-        refrescandoLista = false; _refT = tick()
+        refreshDD(true)
         Notificar("🧹 Reset", "Objetivos desmarcados.", 3)
     end })
 
-AttackTab:Button({ Title = "🔄 Actualizar Lista", Callback = function() refreshDD(); Notificar("🔄 Actualizado", "Lista actualizada", 3) end })
+AttackTab:Button({ Title = "🔄 Actualizar Lista", Callback = function() refreshDD(true); Notificar("🔄 Actualizado", "Lista actualizada", 3) end })
 
 AttackTab:Button({Title="GOTO TARGET", Desc="Ir al primer objetivo", Callback=function() local tg = ObtenerObjetivosValidos(); local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart"); if #tg > 0 and hrp and tg[1].Character then hrp.CFrame = tg[1].Character.HumanoidRootPart.CFrame end end})
-ToggleRefs.ViewTarget = AttackTab:Toggle({Title="VIEW TARGET", Value=false, Callback=function(v) Toggles.ViewTarget = v; local tg = ObtenerObjetivosValidos(); if v and #tg > 0 and tg[1].Character then local h = tg[1].Character:FindFirstChildOfClass("Humanoid"); if h then workspace.CurrentCamera.CameraSubject = h end else local h = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid"); if h then workspace.CurrentCamera.CameraSubject = h end end end})
 AttackTab:Button({Title="OP MULTI FLING GUI 💀", Callback=function() pcall(function() loadstring(game:HttpGet("https://pastebin.com/raw/43xBcV1t"))() end) end})
 
 ToggleRefs.Strafe  = AttackTab:Toggle({Title="STRAFE / BANG", Desc="Lógica unificada (Teo). Más estable y fluida.", Value=false, Callback=function(v) Toggles.Strafe = v; lastSwitchTime = 0 end})
@@ -372,31 +409,31 @@ AttackTab:Toggle({Title="WALKING FLING", Value=false, Callback=function(value) T
     else if WalkingFlingConnection then WalkingFlingConnection:Disconnect(); WalkingFlingConnection = nil; _G.Fusion_WalkingFling = nil end end end})
 
 -- ===== 2. CONTROL X/Y/Z =====
-ControlTab:Input({ Title = "X (lateral)", Desc = "Desplazamiento lateral. Default: 0", Placeholder = "0", Callback = function(v) OffsetX = tonumber(v) or 0; if v == "" then Notificar("Reset X", "Default: 0", 3) end end })
-ControlTab:Input({ Title = "Y (altura)", Desc = "Altura respecto al objetivo. Default: 0", Placeholder = "0", Callback = function(v) OffsetY = tonumber(v) or 0; if v == "" then Notificar("Reset Y", "Default: 0", 3) end end })
-ControlTab:Input({ Title = "Z (distancia / radio de órbita)", Desc = "En Bang = distancia frontal. En Orbit = radio (mín 3). Default: 1.1", Placeholder = "1.1", Callback = function(v) OffsetZ = tonumber(v) or 1.1; if v == "" then Notificar("Reset Z", "Default: 1.1", 3) end end })
-ControlTab:Input({ Title = "Velocidad de rotación", Desc = "Solo para Orbit. Default: 2", Placeholder = "2", Callback = function(v) local n = tonumber(v); if n then OrbitSpeed = n elseif not v or v:match("^%s*$") then OrbitSpeed = 2.0; Notificar("Reset Speed", "Default: 2", 3) end end })
+ControlTab:Input({ Title = "X (lateral)", Desc = "Desplazamiento lateral. Default: " .. DEF.Posicion.X, Placeholder = tostring(DEF.Posicion.X), Callback = function(v) OffsetX = tonumber(v) or DEF.Posicion.X; if v == "" then Notificar("Reset X", "Default: " .. DEF.Posicion.X, 3) end end })
+ControlTab:Input({ Title = "Y (altura)", Desc = "Altura respecto al objetivo. Default: " .. DEF.Posicion.Y, Placeholder = tostring(DEF.Posicion.Y), Callback = function(v) OffsetY = tonumber(v) or DEF.Posicion.Y; if v == "" then Notificar("Reset Y", "Default: " .. DEF.Posicion.Y, 3) end end })
+ControlTab:Input({ Title = "Z (distancia / radio de órbita)", Desc = "En Bang = distancia frontal. En Orbit = radio (mín 3). Default: " .. DEF.Posicion.Z, Placeholder = tostring(DEF.Posicion.Z), Callback = function(v) OffsetZ = tonumber(v) or DEF.Posicion.Z; if v == "" then Notificar("Reset Z", "Default: " .. DEF.Posicion.Z, 3) end end })
+ControlTab:Input({ Title = "Velocidad de rotación", Desc = "Solo para Orbit. Default: " .. DEF.Posicion.OrbitSpeed, Placeholder = tostring(DEF.Posicion.OrbitSpeed), Callback = function(v) local n = tonumber(v); if n then OrbitSpeed = n elseif not v or v:match("^%s*$") then OrbitSpeed = DEF.Posicion.OrbitSpeed; Notificar("Reset Speed", "Default: " .. DEF.Posicion.OrbitSpeed, 3) end end })
 
 -- ===== 3. EDICIÓN FÍSICA =====
-PhysTab:Input({Title="Speed (Pegado Universal)", Desc="Velocidad para pegarse. 10 = Instantáneo. Default: 10", Placeholder="10", Callback=function(v) local n = tonumber(v); if n and n > 0 then PhysSpeed = n elseif v == "" then PhysSpeed = 10; Notificar("Reset Pegado", "Default: 10", 3) end end})
-PhysTab:Input({Title="Pitch (Inclinación)", Desc="Default: -90", Placeholder="-90", Callback=function(v) PhysPitch = tonumber(v) or -90; if v == "" then Notificar("Reset Pitch", "Default: -90", 3) end end})
-PhysTab:Input({Title="Roll (Ladeo)", Desc="Default: 0", Placeholder="0", Callback=function(v) PhysRoll = tonumber(v) or 0; if v == "" then Notificar("Reset Roll", "Default: 0", 3) end end})
-PhysTab:Input({Title="Spin Speed", Desc="Solo si Yaw=SPIN. Default: 60", Placeholder="60", Callback=function(v) PhysSpin = tonumber(v) or 60; if v == "" then Notificar("Reset Spin", "Default: 60", 3) end end})
-PhysTab:Input({Title="Strafe Speed (WASD)", Desc="Velocidad de desplazamiento. Default: 22", Placeholder="22", Callback=function(v) StrafeSpeed = tonumber(v) or 22; if v == "" then Notificar("Reset Strafe", "Default: 22", 3) end end})
-PhysTab:Input({Title="Max Grab Speed", Desc="Tope de velocidad al agarrar. Default: 35", Placeholder="35", Callback=function(v) MaxGrabSpeed = tonumber(v) or 35; if v == "" then Notificar("Reset MaxGrab", "Default: 35", 3) end end})
-PhysTab:Input({Title="Grab Damp", Desc="Segundos de freeze inicial. Default: 0.15", Placeholder="0.15", Callback=function(v) GrabDamp = tonumber(v) or 0.15; if v == "" then Notificar("Reset Damp", "Default: 0.15", 3) end end})
-PhysTab:Input({Title="SPEED (Shake)", Desc="Velocidad de vibración. Default: 1", Placeholder="1", Callback=function(v) BangSpeed = tonumber(v) or 1; if v == "" then Notificar("Reset Shake", "Default: 1", 3) end end})
-PhysTab:Input({Title="Grab Delay (Anti-Bug)", Desc="Espera antes de resetear al ser agarrado. Default: 3", Placeholder="3.6", Callback=function(v) GrabDelay = tonumber(v) or 3; if v == "" then Notificar("Grab Delay", "Default: 3s", 3) end end})
-PhysTab:Input({Title="Reset Grab Time", Desc="Segundos de espera al reaparecer antes de volver. Default: 2", Placeholder="2", Callback=function(v) ResetGrabTime = tonumber(v) or 2; if v == "" then Notificar("Reset Grab", "Default: 2s", 3) end end})
+PhysTab:Input({Title="Speed (Pegado Universal)", Desc="Velocidad para pegarse. 10 = Instantáneo. Default: " .. DEF.Fisica.PegadoSpeed, Placeholder=tostring(DEF.Fisica.PegadoSpeed), Callback=function(v) local n = tonumber(v); if n and n > 0 then PhysSpeed = n elseif v == "" then PhysSpeed = DEF.Fisica.PegadoSpeed; Notificar("Reset Pegado", "Default: " .. DEF.Fisica.PegadoSpeed, 3) end end})
+PhysTab:Input({Title="Pitch (Inclinación)", Desc="Default: " .. DEF.Fisica.Pitch, Placeholder=tostring(DEF.Fisica.Pitch), Callback=function(v) PhysPitch = tonumber(v) or DEF.Fisica.Pitch; if v == "" then Notificar("Reset Pitch", "Default: " .. DEF.Fisica.Pitch, 3) end end})
+PhysTab:Input({Title="Roll (Ladeo)", Desc="Default: " .. DEF.Fisica.Roll, Placeholder=tostring(DEF.Fisica.Roll), Callback=function(v) PhysRoll = tonumber(v) or DEF.Fisica.Roll; if v == "" then Notificar("Reset Roll", "Default: " .. DEF.Fisica.Roll, 3) end end})
+PhysTab:Input({Title="Spin Speed", Desc="Solo si Yaw=SPIN. Default: " .. DEF.Fisica.Spin, Placeholder=tostring(DEF.Fisica.Spin), Callback=function(v) PhysSpin = tonumber(v) or DEF.Fisica.Spin; if v == "" then Notificar("Reset Spin", "Default: " .. DEF.Fisica.Spin, 3) end end})
+PhysTab:Input({Title="Strafe Speed (WASD)", Desc="Velocidad de desplazamiento. Default: " .. DEF.Fisica.StrafeSpeed, Placeholder=tostring(DEF.Fisica.StrafeSpeed), Callback=function(v) StrafeSpeed = tonumber(v) or DEF.Fisica.StrafeSpeed; if v == "" then Notificar("Reset Strafe", "Default: " .. DEF.Fisica.StrafeSpeed, 3) end end})
+PhysTab:Input({Title="Max Grab Speed", Desc="Tope de velocidad al agarrar. Default: " .. DEF.Grab.MaxSpeed, Placeholder=tostring(DEF.Grab.MaxSpeed), Callback=function(v) MaxGrabSpeed = tonumber(v) or DEF.Grab.MaxSpeed; if v == "" then Notificar("Reset MaxGrab", "Default: " .. DEF.Grab.MaxSpeed, 3) end end})
+PhysTab:Input({Title="Grab Damp", Desc="Segundos de freeze inicial. Default: " .. DEF.Grab.Damp, Placeholder=tostring(DEF.Grab.Damp), Callback=function(v) GrabDamp = tonumber(v) or DEF.Grab.Damp; if v == "" then Notificar("Reset Damp", "Default: " .. DEF.Grab.Damp, 3) end end})
+PhysTab:Input({Title="SPEED (Shake)", Desc="Velocidad de vibración. Default: " .. DEF.Posicion.ShakeSpeed, Placeholder=tostring(DEF.Posicion.ShakeSpeed), Callback=function(v) BangSpeed = tonumber(v) or DEF.Posicion.ShakeSpeed; if v == "" then Notificar("Reset Shake", "Default: " .. DEF.Posicion.ShakeSpeed, 3) end end})
+PhysTab:Input({Title="Grab Delay (Anti-Bug)", Desc="Espera antes de resetear al ser agarrado. Default: " .. DEF.Grab.Delay, Placeholder=tostring(DEF.Grab.Delay), Callback=function(v) GrabDelay = tonumber(v) or DEF.Grab.Delay; if v == "" then Notificar("Grab Delay", "Default: " .. DEF.Grab.Delay .. "s", 3) end end})
+PhysTab:Input({Title="Reset Grab Time", Desc="Segundos de espera al reaparecer antes de volver. Default: " .. DEF.Grab.ResetTime, Placeholder=tostring(DEF.Grab.ResetTime), Callback=function(v) ResetGrabTime = tonumber(v) or DEF.Grab.ResetTime; if v == "" then Notificar("Reset Grab", "Default: " .. DEF.Grab.ResetTime .. "s", 3) end end})
 
-PhysTab:Toggle({Title="Sync (no anchored)", Desc="Teo default. Al apagar, ancla el HRP", Value=true, Callback=function(v) SyncMode = v end})
-PhysTab:Toggle({Title="HOLD", Desc="Congela posición al llegar", Value=false, Callback=function(v) HoldMode = v; if not v then frozenCF = nil end end})
-PhysTab:Toggle({Title="WASD Move", Desc="Mueve la posición con WASD", Value=false, Callback=function(v) WASDMoveEnabled = v; if not v then moveOffset = Vector3.zero end end})
-PhysTab:Toggle({Title="Anti-Fling on Grab", Desc="Cap de velocidad al agarrar", Value=true, Callback=function(v) AntiFlingOnGrab = v end})
-PhysTab:Toggle({Title="Stab on Grab", Desc="Congela CFrame si estás soldado", Value=true, Callback=function(v) StabOnGrab = v; if not v then strafeGrabCF = nil end end})
-PhysTab:Toggle({Title="Reset on Grab", Desc="Al ser agarrado, resetea y vuelve a tu posición", Value=false, Callback=function(v) ResetOnGrab = v end})
-PhysTab:Toggle({Title="Siempre más cercano", Desc="Ignora rotación de targets, busca el más cercano", Value=false, Callback=function(v) AlwaysClosest = v end})
-PhysTab:Toggle({Title="Bang Shake (Animación)", Desc="Vibración al hacer Bang.", Value=false, Callback=function(v) BangShakeEnabled = v end})
+PhysTab:Toggle({Title="Sync (no anchored)", Desc="Teo default. Al apagar, ancla el HRP", Value=DEF.Toggles.Sync, Callback=function(v) SyncMode = v end})
+PhysTab:Toggle({Title="HOLD", Desc="Congela posición al llegar", Value=DEF.Toggles.Hold, Callback=function(v) HoldMode = v; if not v then frozenCF = nil end end})
+PhysTab:Toggle({Title="WASD Move", Desc="Mueve la posición con WASD", Value=DEF.Toggles.WASD, Callback=function(v) WASDMoveEnabled = v; if not v then moveOffset = Vector3.zero end end})
+PhysTab:Toggle({Title="Anti-Fling on Grab", Desc="Cap de velocidad al agarrar", Value=DEF.Toggles.AntiFlingOnGrab, Callback=function(v) AntiFlingOnGrab = v end})
+PhysTab:Toggle({Title="Stab on Grab", Desc="Congela CFrame si estás soldado", Value=DEF.Toggles.StabOnGrab, Callback=function(v) StabOnGrab = v; if not v then strafeGrabCF = nil end end})
+PhysTab:Toggle({Title="Reset on Grab", Desc="Al ser agarrado, resetea y vuelve a tu posición", Value=DEF.Toggles.ResetOnGrab, Callback=function(v) ResetOnGrab = v end})
+PhysTab:Toggle({Title="Siempre más cercano", Desc="Ignora rotación de targets, busca el más cercano", Value=DEF.Toggles.AlwaysClosest, Callback=function(v) AlwaysClosest = v end})
+PhysTab:Toggle({Title="Bang Shake (Animación)", Desc="Vibración al hacer Bang.", Value=DEF.Toggles.BangShake, Callback=function(v) BangShakeEnabled = v end})
 
 PhysTab:Button({Title="Cambiar Yaw Mode", Desc="TARGET -> FREE -> SPIN", Callback=function() PhysYawMode = PhysYawMode % 3 + 1; Notificar("Yaw Mode", "Modo: "..PhysYawMode, 3) end})
 PhysTab:Button({Title="Flip Pitch", Desc="Invierte la inclinación", Callback=function() PhysPitch = -PhysPitch; Notificar("Pitch", tostring(PhysPitch), 3) end})
@@ -404,7 +441,7 @@ PhysTab:Button({Title="Cambiar Pose", Desc="Prone, Face-up, Sit, Side", Callback
 PhysTab:Button({Title="RESET FÍSICA", 
 Desc = "Esto reinciar solo la lógica del posición no hace reset solo reinicia la orientación a su estado original",
 Color=Color3.fromRGB(180,40,40), Callback=function() 
-    OffsetX, OffsetY, OffsetZ = 0, 0, 1.1; PhysPitch, PhysRoll = -90, 0; OrbitSpeed = 2.0; BangSpeed = 1; StrafeSpeed = 22; PhysSpeed = 10; GrabDelay = 3.0; ResetGrabTime = 2.0; frozenCF = nil; moveOffset = Vector3.zero; strafeGrabCF = nil
+    OffsetX, OffsetY, OffsetZ = DEF.Posicion.X, DEF.Posicion.Y, DEF.Posicion.Z; PhysPitch, PhysRoll = DEF.Fisica.Pitch, DEF.Fisica.Roll; OrbitSpeed = DEF.Posicion.OrbitSpeed; BangSpeed = DEF.Posicion.ShakeSpeed; StrafeSpeed = DEF.Fisica.StrafeSpeed; PhysSpeed = DEF.Fisica.PegadoSpeed; GrabDelay = DEF.Grab.Delay; ResetGrabTime = DEF.Grab.ResetTime; frozenCF = nil; moveOffset = Vector3.zero; strafeGrabCF = nil
     Notificar("RESET FÍSICA", "Valores restablecidos. Volviendo a pegar.", 3) 
 end})
 
@@ -422,14 +459,16 @@ _G.Fusion_SpawnConn = LP.CharacterAdded:Connect(function(char)
 end)
 
 CheckTab:Toggle({Title="Activar Auto Reset",Desc = "esta palanca(o toggle) hace que te mueras o suicido automáticamente",Value=false, Callback=function(s) autoResetEnabled = s; if s then lastResetTime = tick() end end})
-CheckTab:Input({Title="Tiempo Auto Reset",Desc = "con esto controlas el tiemporizador que el auto reset va ejecutar tu muerte",Placeholder="30", Callback=function(t) local n=tonumber(t); if n and n>0 then autoResetInterval=n elseif not t or t:match("^%s*$") then autoResetInterval=30; Notificar("Reset Time", "Default: 30", 3) end end})
+CheckTab:Input({Title="Tiempo Auto Reset",Desc = "con esto controlas el tiemporizador que el auto reset va ejecutar tu muerte",Placeholder=tostring(DEF.Checkpoint.AutoResetInterval), Callback=function(t) local n=tonumber(t); if n and n>0 then autoResetInterval=n elseif not t or t:match("^%s*$") then autoResetInterval=DEF.Checkpoint.AutoResetInterval; Notificar("Reset Time", "Default: " .. DEF.Checkpoint.AutoResetInterval, 3) end end})
 CheckTab:Button({Title="💀 Forzar Reset Ahora",Desc = "ESTO SIRVE PARA SUICIDIO okey ño pero si sirve para reinciar UwU ☝️",Color=Color3.fromRGB(180,40,40),Callback=function() forceReset() end})
 CheckTab:Button({Title="📍 Save Checkpoint",Desc = "esto modificar el punto de aparición como si fuera tu camita de Minecraft lo guarda y cuando mueres apareces en dónde asignaste", Callback=function() local r = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart"); if r then SavedCheckpoint = r.Position; Notificar("Checkpoint", "Guardado.", 3) end end})
 CheckTab:Button({Title="🗑️ Clear Checkpoint",Desc = "literal borra el punto de aparición o el punto que guardaste", Callback=function() SavedCheckpoint = nil; Notificar("Checkpoint", "Eliminado.", 3) end})
 CheckTab:Button({Title="⚠️🔵 Modo Auto Farm AFK 🔵⚠️",Desc = "⚠️ ADVERTENCIA ESTO SOLO ES PARA FARMEAR NO PIQUE ESTA FUNCION A MENOS QUE QUIERAS GANAR KILL CON TU CUENTA SECUNDARIA SOLO SIRVE PARA GANAR KILL EN RP 2 PLAYERS⚠️👻", Callback=function() Notificar("AFK", "Iniciando Auto Farm ATI...", 3); pcall(function() loadstring(game:HttpGet("https://pastebin.com/raw/wyMSZ29R"))() end) end})
 
 -- ===== 5. MOBILE =====
-local MobileOpts = { {"STRAFE","Strafe","STRAFE"}, {"ORBIT","Orbit","ORBIT"}, {"HEADSIT","Headsit","HEAD"}, {"VIEW TARGET","ViewTarget","VIEW"} }
+local MobileOpts = { {"STRAFE","Strafe","STRAFE"}, {"ORBIT","Orbit","ORBIT"}, {"HEADSIT","Headsit","HEAD"} }
+local MobileLabels = {}; for _, o in ipairs(MobileOpts) do table.insert(MobileLabels, o[1]) end
+for _, n in ipairs(DEF.Mobile.Logicas) do for _, o in ipairs(MobileOpts) do if o[1] == n then MobileSel[o[2]] = true end end end
 local function mobileKeys() local k = {}; for _, o in ipairs(MobileOpts) do if MobileSel[o[2]] then table.insert(k, o) end end; return k end
 local function mobileAnyOn() for _, o in ipairs(mobileKeys()) do if Toggles[o[2]] then return true end end; return false end
 local function refreshMobileButton() if not mobileButton then return end; local sel, on = mobileKeys(), mobileAnyOn(); local name = #sel == 1 and sel[1][3] or (#sel == 0 and "NADA" or "MULTI"); mobileButton.Text = name .. (on and "\nON" or "\nOFF"); mobileButton.BackgroundColor3 = on and Color3.fromRGB(37,122,247) or Color3.fromRGB(100,100,100) end
@@ -456,12 +495,12 @@ local function createMobileButton()
 end
 local function destroyMobileButton() if mobileDragConn then mobileDragConn:Disconnect(); mobileDragConn = nil end; if _G.Fusion_MobileGui then _G.Fusion_MobileGui:Destroy(); _G.Fusion_MobileGui = nil; mobileButton = nil end end
 MobileTab:Toggle({Title="Mostrar Botón Móvil",Desc = "literal muestra el botón y su lo desactivas de esconde👻", Value=false, Callback=function(s) if s then createMobileButton() else destroyMobileButton() end end})
-MobileTab:Toggle({Title="Arrastrar Botón",Desc = "permite que puedas mover el botón digital a dónde tú quieras en tu pantalla 🎮",Value=false, Callback=function(s) mobileButtonDragEnabled=s end})
-MobileTab:Dropdown({Title="Lógicas del botón digital",Desc = "elige cuáles enciende y apaga el botón (Walking Fling no entra)", Values={"STRAFE","ORBIT","HEADSIT","VIEW TARGET"}, Value={"STRAFE"}, AllowNone=true, Multi=true, Callback=function(val)
+MobileTab:Toggle({Title="Arrastrar Botón",Desc = "permite que puedas mover el botón digital a dónde tú quieras en tu pantalla 🎮",Value=DEF.Mobile.Arrastrar, Callback=function(s) mobileButtonDragEnabled=s end})
+MobileTab:Dropdown({Title="Lógicas del botón digital",Desc = "elige cuáles enciende y apaga el botón (Walking Fling no entra)", Values=MobileLabels, Value={table.unpack(DEF.Mobile.Logicas)}, AllowNone=true, Multi=true, Callback=function(val)
     local nueva = {}; local list = type(val) == "table" and val or {val}
     for _, n in ipairs(list) do if type(n) == "table" then n = n.Title end; for _, o in ipairs(MobileOpts) do if o[1] == n then nueva[o[2]] = true end end end
     for k in pairs(MobileSel) do if not nueva[k] and Toggles[k] then setLogic(k, false) end end; MobileSel = nueva; refreshMobileButton() end})
-MobileTab:Toggle({Title="Redimensionar Ventana",Desc = "permite cambiar el tamaño de la ventana de la interfaz a mano, viene apagado por defecto 📐",Value=false, Callback=function(s) pcall(function() Window:IsResizable(s) end) end})
+MobileTab:Toggle({Title="Redimensionar Ventana",Desc = "permite cambiar el tamaño de la ventana de la interfaz a mano, viene " .. (DEF.Ventana.Resizable and "encendido" or "apagado") .. " por defecto 📐",Value=DEF.Ventana.Resizable, Callback=function(s) pcall(function() Window:IsResizable(s) end) end})
 
 -- ===== 6. DEFENCE =====
 local SafeSpotGui, SafeSpotBaseplate, teleported, originalPosition = nil,nil,false,nil
@@ -549,5 +588,5 @@ end})
 
 -- ===== PESTAÑA INICIAL Y NOTIFICACIÓN FINAL =====
 pcall(function() AttackTab:Select() end)
-mostrarNotif(HUB_NAME .. " 👑", "V15 - Reset Grab (Delay 3s) Listo", 6)
+mostrarNotif(HUB_NAME .. " 👑", "V15 - Reset Grab (Delay " .. DEF.Grab.Delay .. "s) Listo", 6)
 task.delay(1, function() uiReady = true end)

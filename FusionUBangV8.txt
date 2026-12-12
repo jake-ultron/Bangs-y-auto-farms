@@ -12,8 +12,9 @@ local DEF = {
     Fisica     = { Pitch = -90, Roll = 0, YawMode = 1, Spin = 60, StrafeSpeed = 22, PegadoSpeed = 10 },
     Grab       = { MaxSpeed = 35, Damp = 0.15, Delay = 4, ResetTime = 2.0 },
     Checkpoint = { AutoResetInterval = 30 },
-    Toggles    = { Sync = true, Hold = false, WASD = false, AntiFlingOnGrab = true, StabOnGrab = true, ResetOnGrab = false, AlwaysClosest = false, BangShake = false },
+    Toggles    = { Sync = true, Hold = false, WASD = false, AntiFlingOnGrab = true, StabOnGrab = true, ResetOnGrab = false, AlwaysClosest = false, BangShake = false, BloqueoPrompts = false },
     Mobile     = { Logicas = {"STRAFE"}, Arrastrar = false },
+    Guardado   = { Activo = true, Archivo = HUB_ID .. "_Ajustes.json" },
 }
 local COOLDOWN = DEF.Ventana.Cooldown
 if _G[START_K] and (tick() - _G[START_K]) < COOLDOWN then return end
@@ -57,6 +58,7 @@ if _G.Fusion_Window then pcall(function() _G.Fusion_Window:Destroy() end); _G.Fu
 destroyOldWindows()
 
 local function FullDestruction()
+    if _G.Fusion_SaveNow then pcall(_G.Fusion_SaveNow); _G.Fusion_SaveNow = nil end
     for _, key in ipairs({"Fusion_FarmLoop","Fusion_SpawnConn","Fusion_WalkingFling","Fusion_AntiFling","Fusion_MainLoop","Fusion_AntiBangV2"}) do
         local c = _G[key]; if c then pcall(function() c:Disconnect() end); _G[key] = nil end
     end
@@ -65,6 +67,7 @@ local function FullDestruction()
     _G.Fusion_Session = nil
     if _G.Fusion_MobileGui then pcall(function() _G.Fusion_MobileGui:Destroy() end); _G.Fusion_MobileGui = nil end
     if _G.Fusion_SafeSpotCleanup then pcall(_G.Fusion_SafeSpotCleanup); _G.Fusion_SafeSpotCleanup = nil end
+    if _G.Fusion_PromptCleanup then pcall(_G.Fusion_PromptCleanup); _G.Fusion_PromptCleanup = nil end
     _G.Fusion_AutoRefresh = nil
     if _G.Fusion_Toggles then for k in pairs(_G.Fusion_Toggles) do _G.Fusion_Toggles[k] = false end end
 end
@@ -130,6 +133,36 @@ local function Notificar(t, m, d)
     if pendingNotif then pendingNotif = {t, m, d}; return end
     if espera <= 0 then mostrarNotif(t, m, d); return end
     pendingNotif = {t, m, d}; task.delay(espera, function() local p = pendingNotif; pendingNotif = nil; if p then mostrarNotif(p[1], p[2], p[3]) end end)
+end
+-- ===== GUARDADO DE AJUSTES =====
+local HttpService = game:GetService("HttpService")
+local Saved, saveToken = {}, 0
+local SAVE_ON = DEF.Guardado.Activo and writefile and readfile and isfile
+if SAVE_ON then pcall(function() if isfile(DEF.Guardado.Archivo) then local d = HttpService:JSONDecode(readfile(DEF.Guardado.Archivo)); if type(d) == "table" then Saved = d end end end) end
+local function guardarAhora() if SAVE_ON then pcall(function() writefile(DEF.Guardado.Archivo, HttpService:JSONEncode(Saved)) end) end end
+_G.Fusion_SaveNow = guardarAhora
+local function guardar(key, val)
+    if not uiReady or not SAVE_ON then return end
+    Saved[key] = val; saveToken = saveToken + 1; local mi = saveToken
+    task.delay(0.6, function() if mi == saveToken and _G.Fusion_Session == Session then guardarAhora() end end)
+end
+local function persistir(tab, sec)
+    local rawInput, rawToggle = tab.Input, tab.Toggle
+    tab.Input = function(self, cfg)
+        local key = sec .. "/" .. cfg.Title; local sv = Saved[key]
+        if type(sv) == "string" and sv:match("%S") then cfg.Value = sv end
+        local cb = cfg.Callback
+        cfg.Callback = function(v) guardar(key, (type(v) == "string" and v:match("%S")) and v or nil); if cb then return cb(v) end end
+        return rawInput(self, cfg)
+    end
+    tab.Toggle = function(self, cfg)
+        local key = sec .. "/" .. cfg.Title; local sv = Saved[key]; local def = cfg.Value == true
+        local cb = cfg.Callback
+        cfg.Callback = function(v) guardar(key, v); if cb then return cb(v) end end
+        local el = rawToggle(self, cfg)
+        if type(sv) == "boolean" and sv ~= def and el then pcall(function() el:Set(sv, true) end) end
+        return el
+    end
 end
 local knownDisplay = {}
 local function etiqueta(name)
@@ -338,6 +371,8 @@ local PhysTab    = Window:Tab({Title="EDICIÓN FÍSICA", Icon="activity"})
 local CheckTab   = Window:Tab({Title="CHECKPOINT", Icon="map-pin"})
 local MobileTab  = Window:Tab({Title="MOBILE", Icon="smartphone"})
 local DefenceTab = Window:Tab({Title="DEFENCE", Icon="shield"})
+persistir(AttackTab, "Attack"); persistir(ControlTab, "Control"); persistir(PhysTab, "Fisica"); persistir(MobileTab, "Mobile"); persistir(DefenceTab, "Defence")
+if type(Saved.Targets) == "table" then for _, nm in ipairs(Saved.Targets) do if type(nm) == "string" then targetSet[nm] = true end end end
 
 -- ===== 1. TARGET Y ATAQUES =====
 local DropdownTargets
@@ -362,7 +397,7 @@ local function refreshDD(force)
 end
 
 DropdownTargets = AttackTab:Dropdown({
-    Title = "Fijar Objetivos (Multi)", Desc = "Selecciona jugadores. El filtro es opcional.", Values = listaJugadores(), Value = {}, Multi = true, AllowNone = true,
+    Title = "Fijar Objetivos (Multi)", Desc = "Selecciona jugadores. El filtro es opcional.", Values = listaJugadores(), Value = listaObjetivos(), Multi = true, AllowNone = true,
     Callback = function(sel)
         if refrescandoLista then return end
         targetSet = {}
@@ -372,6 +407,7 @@ DropdownTargets = AttackTab:Dropdown({
                 if type(n) == "string" then local realName = n:match("^(.-)%s*|") or n; targetSet[realName] = true end
             end
         elseif type(sel) == "string" then local realName = sel:match("^(.-)%s*|") or sel; targetSet[realName] = true end
+        local gl = {}; for k in pairs(targetSet) do table.insert(gl, k) end; table.sort(gl); guardar("Targets", gl)
         refreshDD()
     end
 })
@@ -387,7 +423,7 @@ AttackTab:Input({ Title = "Tiempo entre targets (multi)", Desc = "Segundos antes
 
 AttackTab:Button({ Title = "🧹 Limpiar Selección", Color = Color3.fromRGB(180,40,40),
     Callback = function()
-        targetSet = {}
+        targetSet = {}; guardar("Targets", {})
         refreshDD(true)
         Notificar("🧹 Reset", "Objetivos desmarcados.", 3)
     end })
@@ -468,7 +504,9 @@ CheckTab:Button({Title="⚠️🔵 Modo Auto Farm AFK 🔵⚠️",Desc = "⚠️
 -- ===== 5. MOBILE =====
 local MobileOpts = { {"STRAFE","Strafe","STRAFE"}, {"ORBIT","Orbit","ORBIT"}, {"HEADSIT","Headsit","HEAD"} }
 local MobileLabels = {}; for _, o in ipairs(MobileOpts) do table.insert(MobileLabels, o[1]) end
-for _, n in ipairs(DEF.Mobile.Logicas) do for _, o in ipairs(MobileOpts) do if o[1] == n then MobileSel[o[2]] = true end end end
+local MobileInicial = {}
+local MobileBase = type(Saved.MobileLogicas) == "table" and Saved.MobileLogicas or DEF.Mobile.Logicas
+for _, n in ipairs(MobileBase) do for _, o in ipairs(MobileOpts) do if o[1] == n and not MobileSel[o[2]] then MobileSel[o[2]] = true; table.insert(MobileInicial, o[1]) end end end
 local function mobileKeys() local k = {}; for _, o in ipairs(MobileOpts) do if MobileSel[o[2]] then table.insert(k, o) end end; return k end
 local function mobileAnyOn() for _, o in ipairs(mobileKeys()) do if Toggles[o[2]] then return true end end; return false end
 local function refreshMobileButton() if not mobileButton then return end; local sel, on = mobileKeys(), mobileAnyOn(); local name = #sel == 1 and sel[1][3] or (#sel == 0 and "NADA" or "MULTI"); mobileButton.Text = name .. (on and "\nON" or "\nOFF"); mobileButton.BackgroundColor3 = on and Color3.fromRGB(37,122,247) or Color3.fromRGB(100,100,100) end
@@ -496,10 +534,10 @@ end
 local function destroyMobileButton() if mobileDragConn then mobileDragConn:Disconnect(); mobileDragConn = nil end; if _G.Fusion_MobileGui then _G.Fusion_MobileGui:Destroy(); _G.Fusion_MobileGui = nil; mobileButton = nil end end
 MobileTab:Toggle({Title="Mostrar Botón Móvil",Desc = "literal muestra el botón y su lo desactivas de esconde👻", Value=false, Callback=function(s) if s then createMobileButton() else destroyMobileButton() end end})
 MobileTab:Toggle({Title="Arrastrar Botón",Desc = "permite que puedas mover el botón digital a dónde tú quieras en tu pantalla 🎮",Value=DEF.Mobile.Arrastrar, Callback=function(s) mobileButtonDragEnabled=s end})
-MobileTab:Dropdown({Title="Lógicas del botón digital",Desc = "elige cuáles enciende y apaga el botón (Walking Fling no entra)", Values=MobileLabels, Value={table.unpack(DEF.Mobile.Logicas)}, AllowNone=true, Multi=true, Callback=function(val)
+MobileTab:Dropdown({Title="Lógicas del botón digital",Desc = "elige cuáles enciende y apaga el botón (Walking Fling no entra)", Values=MobileLabels, Value=MobileInicial, AllowNone=true, Multi=true, Callback=function(val)
     local nueva = {}; local list = type(val) == "table" and val or {val}
     for _, n in ipairs(list) do if type(n) == "table" then n = n.Title end; for _, o in ipairs(MobileOpts) do if o[1] == n then nueva[o[2]] = true end end end
-    for k in pairs(MobileSel) do if not nueva[k] and Toggles[k] then setLogic(k, false) end end; MobileSel = nueva; refreshMobileButton() end})
+    for k in pairs(MobileSel) do if not nueva[k] and Toggles[k] then setLogic(k, false) end end; MobileSel = nueva; local gl = {}; for _, o in ipairs(MobileOpts) do if nueva[o[2]] then table.insert(gl, o[1]) end end; guardar("MobileLogicas", gl); refreshMobileButton() end})
 MobileTab:Toggle({Title="Redimensionar Ventana",Desc = "permite cambiar el tamaño de la ventana de la interfaz a mano, viene " .. (DEF.Ventana.Resizable and "encendido" or "apagado") .. " por defecto 📐",Value=DEF.Ventana.Resizable, Callback=function(s) pcall(function() Window:IsResizable(s) end) end})
 
 -- ===== 6. DEFENCE =====
@@ -554,6 +592,35 @@ DefenceTab:Toggle({Title="Anti Fling",Desc = "te defiende del fling impide que s
         AntiFlingConnection = RunService.Stepped:Connect(function() pcall(function() for _, pl in pairs(Players:GetPlayers()) do if pl ~= LP and pl.Character then local hrp = pl.Character:FindFirstChild("HumanoidRootPart"); if hrp and not hrp.Anchored then hrp.CustomPhysicalProperties = PhysicalProperties.new(0,0,0,0,0); hrp.CanCollide = false; if hrp.AssemblyLinearVelocity.Magnitude > 100 or hrp.AssemblyAngularVelocity.Magnitude > 100 then hrp.AssemblyLinearVelocity = Vector3.zero; hrp.AssemblyAngularVelocity = Vector3.zero end end end end end) end)
         _G.Fusion_AntiFling = AntiFlingConnection
     else if AntiFlingConnection then AntiFlingConnection:Disconnect(); AntiFlingConnection = nil; _G.Fusion_AntiFling = nil end end end})
+DefenceTab:Toggle({Title="Bloquear Prompts y Compras",Desc = "bloquea los anuncios: apaga los ProximityPrompt y BillboardGui del mapa y cancela las ventanas de compra (productos, pases y objetos). Al apagarlo todo vuelve como estaba",Value=DEF.Toggles.BloqueoPrompts, Callback=function(v)
+    if not v then if _G.Fusion_PromptCleanup then _G.Fusion_PromptCleanup() end; return end
+    if _G.Fusion_PromptCleanup then return end
+    local MPS = game:GetService("MarketplaceService"); local bloqueados, lconns = {}, {}
+    local function unlock(inst) local c = lconns[inst]; if c then c:Disconnect(); lconns[inst] = nil end; local o = bloqueados[inst]; if o ~= nil then bloqueados[inst] = nil; pcall(function() inst.Enabled = o end) end end
+    local function lockWorld(inst)
+        if bloqueados[inst] ~= nil or not (inst:IsA("ProximityPrompt") or inst:IsA("BillboardGui")) then return end
+        bloqueados[inst] = inst.Enabled; inst.Enabled = false
+        lconns[inst] = inst:GetPropertyChangedSignal("Enabled"):Connect(function() if inst.Enabled then inst.Enabled = false end end)
+    end
+    local wConns = { workspace.DescendantAdded:Connect(lockWorld), workspace.DescendantRemoving:Connect(function(inst) local c = lconns[inst]; if c then c:Disconnect(); lconns[inst] = nil end; bloqueados[inst] = nil end) }
+    _G.Fusion_PromptBlockOn = true
+    _G.Fusion_PromptCleanup = function()
+        _G.Fusion_PromptBlockOn = false; _G.Fusion_PromptCleanup = nil
+        for _, c in ipairs(wConns) do pcall(function() c:Disconnect() end) end
+        for inst in pairs(bloqueados) do unlock(inst) end
+        for inst, c in pairs(lconns) do pcall(function() c:Disconnect() end); lconns[inst] = nil end
+    end
+    if hookmetamethod and not _G.Fusion_PromptHook then
+        _G.Fusion_PromptHook = true
+        local oldNc
+        oldNc = hookmetamethod(game, "__namecall", function(self, ...)
+            local m = getnamecallmethod()
+            if _G.Fusion_PromptBlockOn and self == MPS and (m == "PromptProductPurchase" or m == "PromptGamePassPurchase" or m == "PromptPurchase") then return nil end
+            return oldNc(self, ...)
+        end)
+    end
+    task.spawn(function() for _, d in ipairs(workspace:GetDescendants()) do if not _G.Fusion_PromptBlockOn then return end; lockWorld(d) end end)
+end})
 local inmortalBusy = false
 DefenceTab:Button({Title="Inmortalidad",
 Desc = "inmortal GLICH ⚠️ ADVERTENCIA ⚠️ solo funciona en 2RP DESCONOZCO si es funcional pa otros juegos ojo esto funciona como probabilidad como ruleta rusa ay probabilidad de que no te salga ala primera ⚠️ no debes tener Anti ragdoll ni scape ragdoll activo ⚠️ninguna conexión con TP o otra cosa que te aga teletransporte",

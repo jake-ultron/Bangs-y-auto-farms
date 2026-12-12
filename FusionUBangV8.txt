@@ -8,9 +8,9 @@ local GUI_K    = HUB_ID .. "_CurrentGui"
 local DEF = {
     Ventana    = { Resizable = false, NotifDelay = 2.0, Cooldown = 2.0 },
     Targets    = { SwitchInterval = 9 },
-    Posicion   = { X = 0, Y = 0, Z = 1.1, OrbitSpeed = 2.0, ShakeSpeed = 1 },
+    Posicion   = { X = 0, Y = 7, Z = 2, OrbitSpeed = 2.0, ShakeSpeed = 1 },
     Fisica     = { Pitch = -90, Roll = 0, YawMode = 1, Spin = 60, StrafeSpeed = 22, PegadoSpeed = 10 },
-    Grab       = { MaxSpeed = 35, Damp = 0.15, Delay = 3.6, ResetTime = 2.0 },
+    Grab       = { MaxSpeed = 35, Damp = 0.15, Delay = 4, ResetTime = 2.0 },
     Checkpoint = { AutoResetInterval = 30 },
     Toggles    = { Sync = true, Hold = false, WASD = false, AntiFlingOnGrab = true, StabOnGrab = true, ResetOnGrab = false, AlwaysClosest = false, BangShake = false },
     Mobile     = { Logicas = {"STRAFE"}, Arrastrar = false },

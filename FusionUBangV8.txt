@@ -679,5 +679,5 @@ end})
 
 -- ===== PESTAÑA INICIAL Y NOTIFICACIÓN FINAL =====
 pcall(function() AttackTab:Select() end)
-mostrarNotif(HUB_NAME .. " 👑", "V15 - Reset Grab (Delay " .. DEF.Grab.Delay .. "s) Listo", 6)
+mostrarNotif(HUB_NAME .. " 👑", "V13 - Reset Grab (Delay " .. DEF.Grab.Delay .. "s) Listo", 6)
 task.delay(1, function() uiReady = true end)

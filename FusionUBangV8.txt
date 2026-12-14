@@ -15,8 +15,8 @@ local DEF = {
     Toggles    = { Sync = true, Hold = false, WASD = false, AntiFlingOnGrab = true, StabOnGrab = true, ResetOnGrab = false, AlwaysClosest = false, BangShake = false, BloqueoPrompts = false },
     Mobile     = { Logicas = {"STRAFE"}, Arrastrar = false },
     Guardado   = { Activo = true, Archivo = HUB_ID .. "_Ajustes.json" },
-    -- Motor: Evento "Heartbeat" (como KRX) o "RenderStepped". EstiloKRX=false vuelve al motor anterior. CedeAlEscape: si algo te mueve de golpe (Escape Ragdoll, dash, tp) más de EscapeSalto studs, Fusion suelta tu posición EscapeEspera segundos.
-    Motor      = { Evento = "Heartbeat", EstiloKRX = true, CedeAlEscape = true, EscapeSalto = 25, EscapeEspera = 0.8 },
+    -- Motor: Evento "Heartbeat" (como KRX) o "RenderStepped". EstiloKRX=true (experimental) quita PlatformStand y con la pose acostada puede hacerte caer o hacer blink. CedeAlEscape: si algo te mueve de golpe (Escape Ragdoll, dash, tp) más de EscapeSalto studs, Fusion suelta tu posición EscapeEspera segundos.
+    Motor      = { Evento = "Heartbeat", EstiloKRX = false, CedeAlEscape = true, EscapeSalto = 25, EscapeEspera = 0.8 },
 }
 local COOLDOWN = DEF.Ventana.Cooldown
 if _G[START_K] and (tick() - _G[START_K]) < COOLDOWN then return end
@@ -111,7 +111,7 @@ local SyncMode = DEF.Toggles.Sync; local HoldMode = DEF.Toggles.Hold; local froz
 local AntiFlingOnGrab = DEF.Toggles.AntiFlingOnGrab; local MaxGrabSpeed = DEF.Grab.MaxSpeed; local GrabDamp = DEF.Grab.Damp
 local StabOnGrab = DEF.Toggles.StabOnGrab; local ResetOnGrab = DEF.Toggles.ResetOnGrab 
 local GrabDelay = DEF.Grab.Delay; local ResetGrabTime = DEF.Grab.ResetTime
-local grabActive = false; local grabDampUntil = 0; local lastPos = nil; local cedeHasta = 0
+local grabActive = false; local grabDampUntil = 0; local lastPos = nil; local cedeHasta = 0; local modeChar = nil
 local strafeGrabCF = nil; local freeYaw = 0; local spinAcc = 0
 local AlwaysClosest = DEF.Toggles.AlwaysClosest; local PoseIdx = 1; local POSES = { {p=-90,r=0}, {p=90,r=0}, {p=0,r=0}, {p=-90,r=90} }
 local targetSet = {}; local PTg = {}
@@ -286,8 +286,11 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
     local hum = char:FindFirstChildOfClass("Humanoid"); local hrp = char:FindFirstChild("HumanoidRootPart")
     if not hum or not hrp or hum.Health <= 0 then return end
     
+    if char ~= modeChar then modeChar = char; currentMode = nil; strafeState = nil; lastPos = nil; cedeHasta = 0 end
     local mode = nil
     if Toggles.Strafe then mode = "strafe" elseif Toggles.Headsit then mode = "headsit" elseif Toggles.Orbit then mode = "orbit" end
+    local targets = mode and ObtenerObjetivosValidos() or {}
+    if #targets == 0 then mode = nil end
     if mode ~= currentMode then if mode then strafeEnable() else strafeDisable() end; currentMode = mode end
     if not mode then return end
     if DEF.Motor.CedeAlEscape then
@@ -300,7 +303,6 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
     if not SyncMode and not hrp.Anchored then hrp.Anchored = true end
     
     if PhysYawMode == 3 then spinAcc = spinAcc + PhysSpin * dt end
-    local targets = ObtenerObjetivosValidos(); if #targets == 0 then return end
     local first = pickActiveTarget(targets)
     local firstHead = first and first.Character and (first.Character:FindFirstChild("Head") or first.Character:FindFirstChild("HumanoidRootPart"))
     local firstHrp = first and first.Character and first.Character:FindFirstChild("HumanoidRootPart")

@@ -117,7 +117,7 @@ local grabActive = false; local grabDampUntil = 0; local lastPos = nil; local ce
 local strafeGrabCF = nil; local freeYaw = 0; local spinAcc = 0
 local AlwaysClosest = DEF.Toggles.AlwaysClosest; local PoseIdx = 1; local POSES = { {p=-90,r=0}, {p=90,r=0}, {p=0,r=0}, {p=-90,r=90} }
 local targetSet = {}; local PTg = {}
-local TargetSwitchInterval = DEF.Targets.SwitchInterval; local lastSwitchTime = 1
+local TargetSwitchInterval = DEF.Targets.SwitchInterval; local lastSwitchTime = 1; local switchClock = tick()
 local currentTargetIndex = 1; local activeTarget = nil
 local WalkingFlingConnection = nil; local AntiFlingConnection = nil
 local SavedCheckpoint = nil; local autoResetEnabled = false; local autoResetInterval = DEF.Checkpoint.AutoResetInterval; local lastResetTime = tick()
@@ -272,8 +272,8 @@ local function pickActiveTarget(targets)
         return best or targets[1]
     end
     if #targets > 1 then
-        if tick() - lastSwitchTime >= TargetSwitchInterval then currentTargetIndex = currentTargetIndex + 1; if currentTargetIndex > #targets then currentTargetIndex = 1 end; activeTarget = targets[currentTargetIndex]; lastSwitchTime = tick() end
-        if not activeTarget or not activeTarget.Parent or not activeTarget.Character or not activeTarget.Character:FindFirstChild("HumanoidRootPart") then currentTargetIndex = 1; activeTarget = targets[1]; lastSwitchTime = tick() end
+        if switchClock - lastSwitchTime >= TargetSwitchInterval then currentTargetIndex = currentTargetIndex + 1; if currentTargetIndex > #targets then currentTargetIndex = 1 end; activeTarget = targets[currentTargetIndex]; lastSwitchTime = switchClock end
+        if not activeTarget or not activeTarget.Parent or not activeTarget.Character or not activeTarget.Character:FindFirstChild("HumanoidRootPart") then currentTargetIndex = 1; activeTarget = targets[1]; lastSwitchTime = switchClock end
         return activeTarget
     end
     activeTarget = targets[1]; currentTargetIndex = 1; return activeTarget
@@ -381,7 +381,7 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
         if SyncMode then hrp.AssemblyLinearVelocity = Vector3.zero; hrp.AssemblyAngularVelocity = Vector3.zero end
         return
     end
-    strafeGrabCF = nil
+    strafeGrabCF = nil; switchClock = switchClock + dt
     
     if WASDMoveEnabled then local dir = wasdDir(); if dir.Magnitude > 0.01 then moveOffset += dir.Unit * StrafeSpeed * dt end end
     

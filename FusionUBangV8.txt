@@ -15,8 +15,8 @@ local DEF = {
     Toggles    = { Sync = true, Hold = false, WASD = false, AntiFlingOnGrab = true, StabOnGrab = true, ResetOnGrab = false, AlwaysClosest = false, BangShake = false, BloqueoPrompts = false },
     Mobile     = { Logicas = {"STRAFE"}, Arrastrar = false },
     Guardado   = { Activo = true, Archivo = HUB_ID .. "_Ajustes.json" },
-    -- Motor: Evento "Heartbeat" (como KRX) o "RenderStepped". EstiloKRX=false vuelve al motor anterior. CedeAlEscape/EscapeAuto conectan con Escape Ragdoll de UltraXGuns.
-    Motor      = { Evento = "Heartbeat", EstiloKRX = true, CedeAlEscape = true, EscapeAuto = true, EscapeEspera = 0.35 },
+    -- Motor: Evento "Heartbeat" (como KRX) o "RenderStepped". EstiloKRX=false vuelve al motor anterior. CedeAlEscape: si algo te mueve de golpe (Escape Ragdoll, dash, tp) más de EscapeSalto studs, Fusion suelta tu posición EscapeEspera segundos.
+    Motor      = { Evento = "Heartbeat", EstiloKRX = true, CedeAlEscape = true, EscapeSalto = 25, EscapeEspera = 0.8 },
 }
 local COOLDOWN = DEF.Ventana.Cooldown
 if _G[START_K] and (tick() - _G[START_K]) < COOLDOWN then return end
@@ -111,7 +111,7 @@ local SyncMode = DEF.Toggles.Sync; local HoldMode = DEF.Toggles.Hold; local froz
 local AntiFlingOnGrab = DEF.Toggles.AntiFlingOnGrab; local MaxGrabSpeed = DEF.Grab.MaxSpeed; local GrabDamp = DEF.Grab.Damp
 local StabOnGrab = DEF.Toggles.StabOnGrab; local ResetOnGrab = DEF.Toggles.ResetOnGrab 
 local GrabDelay = DEF.Grab.Delay; local ResetGrabTime = DEF.Grab.ResetTime
-local grabActive = false; local grabDampUntil = 0; local grabSince = nil
+local grabActive = false; local grabDampUntil = 0; local lastPos = nil; local cedeHasta = 0
 local strafeGrabCF = nil; local freeYaw = 0; local spinAcc = 0
 local AlwaysClosest = DEF.Toggles.AlwaysClosest; local PoseIdx = 1; local POSES = { {p=-90,r=0}, {p=90,r=0}, {p=0,r=0}, {p=-90,r=90} }
 local targetSet = {}; local PTg = {}
@@ -290,8 +290,11 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
     if Toggles.Strafe then mode = "strafe" elseif Toggles.Headsit then mode = "headsit" elseif Toggles.Orbit then mode = "orbit" end
     if mode ~= currentMode then if mode then strafeEnable() else strafeDisable() end; currentMode = mode end
     if not mode then return end
-    local ER = _G.UltraX_ER
-    if DEF.Motor.CedeAlEscape and type(ER) == "table" and ER.Escapando() then return end
+    if DEF.Motor.CedeAlEscape then
+        if lastPos and (hrp.Position - lastPos).Magnitude > DEF.Motor.EscapeSalto then cedeHasta = tick() + DEF.Motor.EscapeEspera end
+        lastPos = nil
+        if tick() < cedeHasta then return end
+    end
     if DEF.Motor.EstiloKRX then limpiarRagdoll(char, hum) elseif not hum.PlatformStand then hum.PlatformStand = true; hum.AutoRotate = false end
     if SyncMode and hrp.Anchored then hrp.Anchored = false end
     if not SyncMode and not hrp.Anchored then hrp.Anchored = true end
@@ -304,11 +307,6 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
     if not firstHead or not firstHrp then return end
     
     local welded = weldedCached()
-    if not welded then grabSince = nil
-    elseif DEF.Motor.EscapeAuto and type(ER) == "table" and ER.Activo() and not ER.Escapando() then
-        grabSince = grabSince or tick()
-        if tick() - grabSince >= DEF.Motor.EscapeEspera then grabSince = nil; task.spawn(ER.Escapar); return end
-    end
     
     -- DETECCIÓN DE GRAB Y RESET CON DELAY
     if welded and ResetOnGrab and not isDead and not isWaitingGrab then
@@ -353,7 +351,7 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
     if mode == "strafe" and welded and StabOnGrab then
         if not strafeGrabCF then strafeGrabCF = hrp.CFrame end
         if WASDMoveEnabled then local dir = wasdDir(); if dir.Magnitude > 0.01 then strafeGrabCF = CFrame.new(strafeGrabCF.Position + dir.Unit * StrafeSpeed * dt) * strafeGrabCF.Rotation end end
-        hrp.CFrame = strafeGrabCF
+        hrp.CFrame = strafeGrabCF; lastPos = hrp.Position
         if SyncMode then hrp.AssemblyLinearVelocity = Vector3.zero; hrp.AssemblyAngularVelocity = Vector3.zero end
         return
     end
@@ -383,6 +381,7 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
     if cf then
         if PhysSpeed >= 10 then hrp.CFrame = cf + moveOffset
         else hrp.CFrame = hrp.CFrame:Lerp(cf + moveOffset, math.clamp(PhysSpeed * dt, 0, 1)) end
+        lastPos = hrp.Position
         if SyncMode then hrp.AssemblyLinearVelocity = Vector3.zero; hrp.AssemblyAngularVelocity = Vector3.zero end
     end
 end)

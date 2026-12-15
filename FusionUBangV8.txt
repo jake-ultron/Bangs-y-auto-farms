@@ -18,7 +18,7 @@ local DEF = {
     -- Motor: Evento "Heartbeat" (como KRX) o "RenderStepped". EstiloKRX=true (experimental) quita PlatformStand y con la pose acostada puede hacerte caer o hacer blink. CedeAlEscape: si algo te mueve de golpe (Escape Ragdoll, dash, tp) más de EscapeSalto studs, Fusion suelta tu posición EscapeEspera segundos.
     -- Prediccion (anti-lag con tpwalk): se adelanta al objetivo segun su velocidad. Adelanto "auto" = ping + Extra, o un numero en segundos (0 = apagado). Max = tope de segundos. Ventana = segundos de muestras. Salto = studs que cuentan como teletransporte. VelMax = tope de studs/s.
     Prediccion = { Activo = true, Adelanto = "auto", Extra = 0.05, Max = 0.5, Ventana = 0.15, Salto = 40, VelMax = 300 },
-    Motor      = { Evento = "RenderStepped", EstiloKRX = false, CedeAlEscape = true, EscapeSalto = 25, EscapeEspera = 0.8 },
+    Motor      = { Evento = "Heartbeat", EstiloKRX = false, CedeAlEscape = true, EscapeSalto = 25, EscapeEspera = 0.8 },
 }
 local COOLDOWN = DEF.Ventana.Cooldown
 if _G[START_K] and (tick() - _G[START_K]) < COOLDOWN then return end

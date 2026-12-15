@@ -348,12 +348,12 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
         if not grabActive then grabActive = true; grabDampUntil = os.clock() + GrabDamp end
         if os.clock() < grabDampUntil then hrp.AssemblyLinearVelocity = Vector3.zero; hrp.AssemblyAngularVelocity = Vector3.zero
         else local v = hrp.AssemblyLinearVelocity; if v.Magnitude > MaxGrabSpeed then hrp.AssemblyLinearVelocity = v.Unit * MaxGrabSpeed end; hrp.AssemblyAngularVelocity = Vector3.zero end
-    else grabActive = false end
+    else if grabActive then grabDampUntil = os.clock() + GrabDamp end; grabActive = false; if os.clock() < grabDampUntil then hrp.AssemblyLinearVelocity = Vector3.zero; hrp.AssemblyAngularVelocity = Vector3.zero end end
     
     if mode == "strafe" and welded and StabOnGrab then
         if not strafeGrabCF then strafeGrabCF = hrp.CFrame end
         if WASDMoveEnabled then local dir = wasdDir(); if dir.Magnitude > 0.01 then strafeGrabCF = CFrame.new(strafeGrabCF.Position + dir.Unit * StrafeSpeed * dt) * strafeGrabCF.Rotation end end
-        hrp.CFrame = strafeGrabCF; lastPos = hrp.Position
+        lastPos = hrp.Position
         if SyncMode then hrp.AssemblyLinearVelocity = Vector3.zero; hrp.AssemblyAngularVelocity = Vector3.zero end
         return
     end

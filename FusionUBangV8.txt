@@ -16,8 +16,6 @@ local DEF = {
     Mobile     = { Logicas = {"STRAFE"}, Arrastrar = false },
     Guardado   = { Activo = true, Archivo = HUB_ID .. "_Ajustes.json" },
     -- Motor: Evento "Heartbeat" (como KRX) o "RenderStepped". EstiloKRX=true (experimental) quita PlatformStand y con la pose acostada puede hacerte caer o hacer blink. CedeAlEscape: si algo te mueve de golpe (Escape Ragdoll, dash, tp) más de EscapeSalto studs, Fusion suelta tu posición EscapeEspera segundos.
-    -- Prediccion (anti-lag con tpwalk): se adelanta al objetivo segun su velocidad. Adelanto "auto" = ping + Extra, o un numero en segundos (0 = apagado). Max = tope de segundos. Ventana = segundos de muestras. Salto = studs que cuentan como teletransporte. VelMax = tope de studs/s.
-    Prediccion = { Activo = true, Adelanto = "auto", Extra = 0.05, Max = 0.5, Ventana = 0.15, Salto = 40, VelMax = 300 },
     Motor      = { Evento = "Heartbeat", EstiloKRX = false, CedeAlEscape = true, EscapeSalto = 25, EscapeEspera = 0.8 },
 }
 local COOLDOWN = DEF.Ventana.Cooldown
@@ -113,7 +111,7 @@ local SyncMode = DEF.Toggles.Sync; local HoldMode = DEF.Toggles.Hold; local froz
 local AntiFlingOnGrab = DEF.Toggles.AntiFlingOnGrab; local MaxGrabSpeed = DEF.Grab.MaxSpeed; local GrabDamp = DEF.Grab.Damp
 local StabOnGrab = DEF.Toggles.StabOnGrab; local ResetOnGrab = DEF.Toggles.ResetOnGrab 
 local GrabDelay = DEF.Grab.Delay; local ResetGrabTime = DEF.Grab.ResetTime
-local grabActive = false; local grabDampUntil = 0; local lastPos = nil; local cedeHasta = 0; local modeChar = nil; local PredAdelanto = tonumber(DEF.Prediccion.Adelanto)
+local grabActive = false; local grabDampUntil = 0; local lastPos = nil; local cedeHasta = 0; local modeChar = nil
 local strafeGrabCF = nil; local freeYaw = 0; local spinAcc = 0
 local AlwaysClosest = DEF.Toggles.AlwaysClosest; local PoseIdx = 1; local POSES = { {p=-90,r=0}, {p=90,r=0}, {p=0,r=0}, {p=-90,r=90} }
 local targetSet = {}; local PTg = {}
@@ -242,27 +240,6 @@ local function limpiarRagdoll(char, hum)
         elseif (o:IsA("BaseConstraint") or o:IsA("Attachment")) and o.Name:lower():find("ragdoll", 1, true) then pcall(function() o:Destroy() end) end
     end
 end
-local predHist, pingCache, pingT = {}, 0, 0
-local function leadTime()
-    if PredAdelanto then return math.clamp(PredAdelanto, 0, DEF.Prediccion.Max) end
-    local t = tick()
-    if t - pingT >= 0.5 then pingT = t; local ok, v = pcall(function() return LP:GetNetworkPing() end); pingCache = (ok and tonumber(v)) or 0 end
-    return math.clamp(pingCache + DEF.Prediccion.Extra, 0, DEF.Prediccion.Max)
-end
-local function predecir(plr, pos)
-    if not DEF.Prediccion.Activo then return Vector3.zero end
-    local lead = leadTime(); if lead <= 0 then predHist[plr] = nil; return Vector3.zero end
-    local now = tick(); local h = predHist[plr]
-    if not h or (#h > 0 and (now - h[#h].t > 0.3 or (pos - h[#h].p).Magnitude > DEF.Prediccion.Salto)) then h = {}; predHist[plr] = h end
-    h[#h + 1] = { t = now, p = pos }
-    while #h > 2 and now - h[2].t > DEF.Prediccion.Ventana do table.remove(h, 1) end
-    local a = h[1]; local dtw = now - a.t
-    if dtw < 0.03 then return Vector3.zero end
-    local v = (pos - a.p) / dtw; v = Vector3.new(v.X, 0, v.Z)
-    local off = v * lead
-    if off.Magnitude > lead * DEF.Prediccion.VelMax then off = off.Unit * (lead * DEF.Prediccion.VelMax) end
-    return off
-end
 local function pickActiveTarget(targets)
     if AlwaysClosest then
         local myHRP = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
@@ -317,9 +294,9 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
     if mode ~= currentMode then if mode then strafeEnable() else strafeDisable() end; currentMode = mode end
     if not mode then return end
     if DEF.Motor.CedeAlEscape then
-        if lastPos and (hrp.Position - lastPos).Magnitude > DEF.Motor.EscapeSalto then cedeHasta = tick() + DEF.Motor.EscapeEspera end
+        if lastPos and (hrp.Position - lastPos).Magnitude > DEF.Motor.EscapeSalto then local w = weldedPlayer(); if w then weldCache = w; weldScanT = tick() else cedeHasta = tick() + DEF.Motor.EscapeEspera end end
         lastPos = nil
-        if tick() < cedeHasta then return end
+        if tick() < cedeHasta then if weldedCached() then cedeHasta = 0 else return end end
     end
     if DEF.Motor.EstiloKRX then limpiarRagdoll(char, hum) elseif not hum.PlatformStand then hum.PlatformStand = true; hum.AutoRotate = false end
     if SyncMode and hrp.Anchored then hrp.Anchored = false end
@@ -331,7 +308,6 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
     local firstHrp = first and first.Character and first.Character:FindFirstChild("HumanoidRootPart")
     if not firstHead or not firstHrp then return end
     
-    local leadOff = predecir(first, firstHrp.Position)
     local welded = weldedCached()
     
     -- DETECCIÓN DE GRAB Y RESET CON DELAY
@@ -395,9 +371,9 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
             local radius = math.abs(OffsetZ); if radius < 3 then radius = 3 end
             orbitAngle = orbitAngle + dt * OrbitSpeed
             local off = Vector3.new(math.sin(orbitAngle) * radius + OffsetX, OffsetY + shake, math.cos(orbitAngle) * radius)
-            cf = CFrame.new(firstHrp.Position + leadOff + off) * base * CFrame.Angles(math.rad(PhysPitch), 0, math.rad(PhysRoll))
+            cf = CFrame.new(firstHrp.Position + off) * base * CFrame.Angles(math.rad(PhysPitch), 0, math.rad(PhysRoll))
         else
-            local anchor = firstHead.Position; if mode == "strafe" then anchor = firstHrp.Position end; anchor = anchor + leadOff
+            local anchor = firstHead.Position; if mode == "strafe" then anchor = firstHrp.Position end
             local pos = anchor + Vector3.new(0, OffsetY + shake, 0) + base.RightVector * OffsetX - base.LookVector * OffsetZ
             cf = CFrame.new(pos) * base * CFrame.Angles(math.rad(PhysPitch), 0, math.rad(PhysRoll))
         end
@@ -510,7 +486,6 @@ PhysTab:Input({Title="SPEED (Shake)", Desc="Velocidad de vibración. Default: " 
 PhysTab:Input({Title="Grab Delay (Anti-Bug)", Desc="Espera antes de resetear al ser agarrado. Default: " .. DEF.Grab.Delay, Placeholder=tostring(DEF.Grab.Delay), Callback=function(v) GrabDelay = tonumber(v) or DEF.Grab.Delay; if v == "" then Notificar("Grab Delay", "Default: " .. DEF.Grab.Delay .. "s", 3) end end})
 PhysTab:Input({Title="Reset Grab Time", Desc="Segundos de espera al reaparecer antes de volver. Default: " .. DEF.Grab.ResetTime, Placeholder=tostring(DEF.Grab.ResetTime), Callback=function(v) ResetGrabTime = tonumber(v) or DEF.Grab.ResetTime; if v == "" then Notificar("Reset Grab", "Default: " .. DEF.Grab.ResetTime .. "s", 3) end end})
 
-PhysTab:Input({Title="Adelanto anti-lag (tpwalk)", Desc="Segundos que se adelanta al objetivo para no quedarse atrás. Vacío = automático (ping). 0 = apagado. Default: " .. tostring(DEF.Prediccion.Adelanto), Placeholder=tostring(DEF.Prediccion.Adelanto), Callback=function(v) local n = tonumber(v); if n and n >= 0 then PredAdelanto = n else PredAdelanto = tonumber(DEF.Prediccion.Adelanto); if v == "" then Notificar("Reset Adelanto", "Default: " .. tostring(DEF.Prediccion.Adelanto), 3) end end end})
 PhysTab:Toggle({Title="Sync (no anchored)", Desc="Teo default. Al apagar, ancla el HRP", Value=DEF.Toggles.Sync, Callback=function(v) SyncMode = v end})
 PhysTab:Toggle({Title="HOLD", Desc="Congela posición al llegar", Value=DEF.Toggles.Hold, Callback=function(v) HoldMode = v; if not v then frozenCF = nil end end})
 PhysTab:Toggle({Title="WASD Move", Desc="Mueve la posición con WASD", Value=DEF.Toggles.WASD, Callback=function(v) WASDMoveEnabled = v; if not v then moveOffset = Vector3.zero end end})

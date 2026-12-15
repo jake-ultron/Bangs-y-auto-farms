@@ -391,6 +391,16 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
     end
 end)
 
+-- ===== ORIENTACIÓN ANTES DE RENDER =====
+-- El motor corre en Heartbeat (después de la física); aquí se reaplica solo la rotación antes de dibujar para que te veas inclinado igual que en la vista del rival (como el strafe de Teo en RenderStepped)
+trackConn(RunService.RenderStepped:Connect(function()
+    if isDead or not currentMode or not lastStrafeCF or tick() < cedeHasta then return end
+    local char = LP.Character; if not char or char ~= modeChar then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart"); if not hrp then return end
+    if (hrp.Position - lastStrafeCF.Position).Magnitude > DEF.Motor.EscapeSalto then return end
+    hrp.CFrame = CFrame.new(hrp.Position) * lastStrafeCF.Rotation
+end))
+
 -- ===== TABS =====
 local AttackTab  = Window:Tab({Title="Target y Ataques", Icon="skull"})
 local ControlTab = Window:Tab({Title="CONTROL X/Y/Z", Icon="target"})

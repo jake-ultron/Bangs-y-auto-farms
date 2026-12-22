@@ -158,17 +158,16 @@ local function matchFilter(p)
     local n, d = p.Name:lower(), p.DisplayName:lower()
     for _, t in ipairs(PTg) do if n:find(t,1,true) or d:find(t,1,true) then return true end end
     return false end
-local randomPick = nil
+local azarOn = false
 local function ObtenerObjetivosValidos()
     local validos = {}
     local function push(p) if p and p ~= LP and matchFilter(p) and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then table.insert(validos, p) end end
     if next(targetSet) then for name in pairs(targetSet) do push(Players:FindFirstChild(name)) end
     else for _, p in ipairs(Players:GetPlayers()) do push(p) end end
-    if #validos > 0 then randomPick = nil
+    if #validos > 0 then azarOn = false
     elseif next(targetSet) then
-        local function ok(p) return p and p.Parent and p ~= LP and matchFilter(p) and p.Character and p.Character:FindFirstChild("HumanoidRootPart") end
-        if not ok(randomPick) then local pool = {}; for _, p in ipairs(Players:GetPlayers()) do if ok(p) then table.insert(pool, p) end end; randomPick = #pool > 0 and pool[math.random(#pool)] or nil; if randomPick then Notificar("🎲 Sin objetivo", "Pegado al azar a " .. randomPick.Name, 3) end end
-        if randomPick then validos[1] = randomPick end
+        for _, p in ipairs(Players:GetPlayers()) do push(p) end
+        if #validos > 0 and not azarOn then azarOn = true; currentTargetIndex = math.random(#validos); activeTarget = validos[currentTargetIndex]; lastSwitchTime = switchClock; Notificar("🎲 Sin objetivo", "Pegado al azar a " .. activeTarget.Name .. " y rota cada " .. TargetSwitchInterval .. "s", 3) end
     end
     return validos end
 local function wasdDir()
@@ -255,6 +254,7 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
     if DEF.Motor.EstiloKRX then limpiarRagdoll(char, hum) elseif not hum.PlatformStand then hum.PlatformStand = true; hum.AutoRotate = false end
     if SyncMode and hrp.Anchored then hrp.Anchored = false end
     if not SyncMode and not hrp.Anchored then hrp.Anchored = true end
+    switchClock = switchClock + dt
     if PhysYawMode == 3 then spinAcc = spinAcc + PhysSpin * dt end
     local first = pickActiveTarget(targets)
     local firstHead = first and first.Character and (first.Character:FindFirstChild("Head") or first.Character:FindFirstChild("HumanoidRootPart"))
@@ -298,7 +298,7 @@ _G.Fusion_MainLoop = (DEF.Motor.Evento == "RenderStepped" and RunService.RenderS
         hrp.CFrame = strafeGrabCF; lastPos = hrp.Position
         if SyncMode then hrp.AssemblyLinearVelocity = Vector3.zero; hrp.AssemblyAngularVelocity = Vector3.zero end
         return end
-    strafeGrabCF = nil; switchClock = switchClock + dt
+    strafeGrabCF = nil
     if WASDMoveEnabled then local dir = wasdDir(); if dir.Magnitude > 0.01 then moveOffset += dir.Unit * StrafeSpeed * dt end end
     local cf
     if HoldMode and frozenCF then cf = frozenCF

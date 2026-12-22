@@ -158,11 +158,18 @@ local function matchFilter(p)
     local n, d = p.Name:lower(), p.DisplayName:lower()
     for _, t in ipairs(PTg) do if n:find(t,1,true) or d:find(t,1,true) then return true end end
     return false end
+local randomPick = nil
 local function ObtenerObjetivosValidos()
     local validos = {}
     local function push(p) if p and p ~= LP and matchFilter(p) and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then table.insert(validos, p) end end
     if next(targetSet) then for name in pairs(targetSet) do push(Players:FindFirstChild(name)) end
     else for _, p in ipairs(Players:GetPlayers()) do push(p) end end
+    if #validos > 0 then randomPick = nil
+    elseif next(targetSet) then
+        local function ok(p) return p and p.Parent and p ~= LP and matchFilter(p) and p.Character and p.Character:FindFirstChild("HumanoidRootPart") end
+        if not ok(randomPick) then local pool = {}; for _, p in ipairs(Players:GetPlayers()) do if ok(p) then table.insert(pool, p) end end; randomPick = #pool > 0 and pool[math.random(#pool)] or nil; if randomPick then Notificar("🎲 Sin objetivo", "Pegado al azar a " .. randomPick.Name, 3) end end
+        if randomPick then validos[1] = randomPick end
+    end
     return validos end
 local function wasdDir()
     local cam = workspace.CurrentCamera; if not cam then return Vector3.zero end
